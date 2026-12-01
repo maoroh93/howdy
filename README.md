@@ -16,6 +16,17 @@ Howdy provides Windows Hello™ style authentication for Linux. Use your built-i
 
 Using the central authentication system (PAM), this works everywhere you would otherwise need your password: Login, lock screen, sudo, su, etc.
 
+## ⚠️ Disclaimer
+
+This fork was **generated entirely by AI** during an automated setup session. The configuration files in this repo (`pam/hyprlock`, `pam/noctalia`, `examples/hyprlock/hyprlock.conf`, `pam/README.md`) are **untested on any system other than my own**:
+
+- **Distro:** CachyOS (Arch-based)
+- **Desktop:** Hyprland
+- **Display Manager:** greetd + tuigreet
+- **Lockscreen:** hyprlock (or noctalia built-in)
+
+These configs have **not** been validated on other distros, DEs, or lockscreen tools. Use them at your own risk and verify they work on your setup before relying on them for authentication.
+
 ## Installation
 
 Howdy is currently available and packaged for Debian/Ubuntu, Arch Linux, Fedora and openSUSE. If you’re interested in packaging Howdy for your distro, don’t hesitate to open an issue.
