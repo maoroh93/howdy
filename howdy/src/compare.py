@@ -19,7 +19,6 @@ import cv2
 from datetime import timezone, datetime
 import atexit
 import subprocess
-import signal
 import snapshot
 import numpy as np
 import _thread as thread
@@ -41,16 +40,9 @@ def exit(code=None):
 		sys.exit(code)
 
 
-# Abort authentication cleanly on Ctrl+C
-def handle_sigint(signum, frame):
-	exit(12)
-
-signal.signal(signal.SIGINT, handle_sigint)
-
-
 def init_detector(lock):
 	"""Start face detector, encoder and predictor in a new thread"""
-	global face_detector, pose_predictor, face_encoder
+	global face_detector, pose_predictor, face_encoder, cnn_detector
 
 	# Test if at lest 1 of the data files is there and abort if it's not
 	if not os.path.isfile(paths_factory.shape_predictor_5_face_landmarks_path()):
@@ -157,6 +149,7 @@ config.read(paths_factory.config_file_path())
 # Get all config values needed
 use_cnn = config.getboolean("core", "use_cnn", fallback=False)
 timeout = config.getint("video", "timeout", fallback=4)
+dark_threshold = config.getfloat("video", "dark_threshold", fallback=50.0)
 video_certainty = config.getfloat("video", "certainty", fallback=3.5) / 10
 end_report = config.getboolean("debug", "end_report", fallback=False)
 save_failed = config.getboolean("snapshots", "save_failed", fallback=False)
@@ -313,7 +306,9 @@ while True:
 				cnn_results = cnn_detector(gsframe, 1)
 				# Check if CNN found a face at this location
 				for cnn_res in cnn_results:
-					if cnn_res.rect == fl_frontal.rect:
+					cnn_rect = cnn_res.rect
+					frontal_rect = (fl_frontal.left(), fl_frontal.top(), fl_frontal.right(), fl_frontal.bottom())
+					if (cnn_rect.left(), cnn_rect.top(), cnn_rect.right(), cnn_rect.bottom()) == frontal_rect:
 						face_locations.append(cnn_res)
 						break
 			# If CNN didn't find any, use frontal results as fallback
@@ -324,25 +319,27 @@ while True:
 	else:
 		face_locations = face_locations_frontal
 
-		# Fetch the faces in the image
-		face_landmark = pose_predictor(frame, fl)
-		face_encoding = np.array(face_encoder.compute_face_descriptor(frame, face_landmark, 1))
+		# Loop through each detected face
+		for fl in face_locations:
+			# Fetch the faces in the image
+			face_landmark = pose_predictor(frame, fl)
+			face_encoding = np.array(face_encoder.compute_face_descriptor(frame, face_landmark, 1))
 
-		# Match this found face against a known face
-		matches = np.linalg.norm(encodings - face_encoding, axis=1)
+			# Match this found face against a known face
+			matches = np.linalg.norm(encodings - face_encoding, axis=1)
 
-		# Get best match
-		match_index = np.argmin(matches)
-		match = matches[match_index]
+			# Get best match
+			match_index = np.argmin(matches)
+			match = matches[match_index]
 
-		# Update certainty if we have a new low
-		if lowest_certainty > match:
-			lowest_certainty = match
+			# Update certainty if we have a new low
+			if lowest_certainty > match:
+				lowest_certainty = match
 
-		# Check if a match that's confident enough
-		if 0 < match < video_certainty:
-			timings["tt"] = time.monotonic() - timings["st"]
-			timings["fl"] = time.monotonic() - timings["fr"]
+			# Check if a match that's confident enough
+			if 0 < match < video_certainty:
+				timings["tt"] = time.monotonic() - timings["st"]
+				timings["fl"] = time.monotonic() - timings["fr"]
 
 			# If set to true in the config, print debug text
 			if end_report:
