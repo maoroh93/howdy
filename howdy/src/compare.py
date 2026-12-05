@@ -60,11 +60,14 @@ def init_detector(lock):
 		lock.release()
 		exit(1)
 
-	# Use the CNN detector if enabled
+	# Hybrid approach: frontal detector for speed + CNN for verification
+	# Always use frontal detector for fast face location
+	face_detector = dlib.get_frontal_face_detector()
+	
+	# CNN detector for verification (if enabled)
+	cnn_detector = None
 	if use_cnn:
-		face_detector = dlib.cnn_face_detection_model_v1(paths_factory.mmod_human_face_detector_path())
-	else:
-		face_detector = dlib.get_frontal_face_detector()
+		cnn_detector = dlib.cnn_face_detection_model_v1(paths_factory.mmod_human_face_detector_path())
 
 	# Start the others regardless
 	pose_predictor = dlib.shape_predictor(paths_factory.shape_predictor_5_face_landmarks_path())
@@ -296,12 +299,30 @@ while True:
 	gsframe = rotate_frame(gsframe, rotate, frames)
 
 	# Get all faces from that frame as encodings
-	# Upsamples 1 time
-	face_locations = face_detector(gsframe, 1)
-	# Loop through each face
-	for fl in face_locations:
-		if use_cnn:
-			fl = fl.rect
+	# Hybrid: frontal detector for speed, CNN for verification
+	# Step 1: Find faces with fast frontal detector
+	face_locations_frontal = face_detector(gsframe, 1)
+	
+	# Step 2: Apply CNN verification if enabled (every 2nd frame to save time)
+	face_locations = []
+	if use_cnn and cnn_detector and face_locations_frontal:
+		# Verify with CNN every 2nd frame only
+		if frames % 2 == 0:
+			# Only verify faces found by frontal detector
+			for fl_frontal in face_locations_frontal:
+				cnn_results = cnn_detector(gsframe, 1)
+				# Check if CNN found a face at this location
+				for cnn_res in cnn_results:
+					if cnn_res.rect == fl_frontal.rect:
+						face_locations.append(cnn_res)
+						break
+			# If CNN didn't find any, use frontal results as fallback
+			if not face_locations:
+				face_locations = face_locations_frontal
+		else:
+			face_locations = face_locations_frontal
+	else:
+		face_locations = face_locations_frontal
 
 		# Fetch the faces in the image
 		face_landmark = pose_predictor(frame, fl)
