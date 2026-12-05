@@ -1,27 +1,8 @@
-# PAM configuration for su (switch user)
-# Facial recognition via howdy, password fallback
-# Enables face auth when running 'su' or 'su -'
-
-# === Authentication Phase ===
-auth       sufficient     pam_howdy.so
-auth       required       pam_unix.so          try_first_pass nullok
-auth       required       pam_faillock.so      preauth
-auth       [success=1 default=ignore] pam_systemd_home.so
-auth       [default=die]  pam_faillock.so      authfail
-
-# === Account Phase ===
-account    required       pam_faillock.so
-account    [success=1 default=ignore] pam_systemd_home.so
-account    required       pam_unix.so
-account    required       pam_time.so
-
-# === Password Phase ===
-password   [success=1 default=ignore] pam_systemd_home.so
-password   required       pam_unix.so          try_first_pass nullok shadow
-password   optional       pam_permit.so
-
-# === Session Phase ===
-session    optional       pam_systemd_home.so
-session    required       pam_limits.so
-session    required       pam_unix.so
-session    optional       pam_permit.so
+#%PAM-1.0
+auth            sufficient      pam_howdy.so
+auth            sufficient      pam_rootok.so
+auth            required        pam_unix.so
+account         required        pam_unix.so
+session         required        pam_unix.so
+session         required        pam_limits.so
+password        include         system-auth
